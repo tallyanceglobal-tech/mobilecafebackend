@@ -33,6 +33,19 @@ public class IssueEntity {
 	@Column(nullable = true)
 	private String whatsappSent = "false";
 
+	// Customer feedback, allowed once the repair is Completed
+	@Column(nullable = true)
+	private Integer rating;
+
+	@Column(nullable = true, length = 500)
+	private String feedback;
+
+	@Column(nullable = true)
+	private LocalDateTime feedbackDate;
+
+	@Column(nullable = true)
+	private Boolean feedbackPublished;
+
 	public Long getId() {
 		return id;
 	}
@@ -117,4 +130,13 @@ public class IssueEntity {
 	public void setWhatsappSent(String whatsappSent) {
 		this.whatsappSent = whatsappSent;
 	}
+
+	public Integer getRating() { return rating; }
+	public void setRating(Integer rating) { this.rating = rating; }
+	public String getFeedback() { return feedback; }
+	public void setFeedback(String feedback) { this.feedback = feedback; }
+	public LocalDateTime getFeedbackDate() { return feedbackDate; }
+	public void setFeedbackDate(LocalDateTime feedbackDate) { this.feedbackDate = feedbackDate; }
+	public Boolean getFeedbackPublished() { return feedbackPublished; }
+	public void setFeedbackPublished(Boolean feedbackPublished) { this.feedbackPublished = feedbackPublished; }
 }

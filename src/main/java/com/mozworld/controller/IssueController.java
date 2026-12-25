@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.*;
 
 import com.mozworld.entity.IssueEntity;
 import com.mozworld.service.IssueService;
+import com.mozworld.service.PortalSessionService;
 
 @RestController
 @RequestMapping("/api/issues")
@@ -24,6 +25,9 @@ public class IssueController {
 
     @Autowired
     private IssueService issueService;
+
+    @Autowired
+    private PortalSessionService sessions;
 
     @Value("${app.portal.password}")
     private String portalPassword;
@@ -38,8 +42,26 @@ public class IssueController {
         issue.setId(null);
         issue.setStatus("Pending");
         issue.setProgress(0);
+        issue.setRating(null);
+        issue.setFeedback(null);
+        issue.setFeedbackDate(null);
+        issue.setFeedbackPublished(null);
         IssueEntity saved = issueService.createIssue(issue);
         return ResponseEntity.ok(Map.of("trackingId", saved.getTrackingId()));
+    }
+
+    // ── Public: testimonials for the home page ───────────────────────
+    @GetMapping("/testimonials")
+    public List<Map<String, Object>> testimonials() {
+        return issueService.getTestimonials().stream().map(i -> {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("name", displayName(i.getName()));
+            m.put("rating", i.getRating());
+            m.put("comment", i.getFeedback());
+            m.put("device", ((nz(i.getMobileBrand()) + " " + nz(i.getMobileModel())).trim()));
+            m.put("date", i.getFeedbackDate());
+            return m;
+        }).toList();
     }
 
     // ── Public: customer tracks a request (no personal details returned) ──
@@ -56,45 +78,91 @@ public class IssueController {
             body.put("status", issue.getStatus());
             body.put("progress", issue.getProgress());
             body.put("createdDate", issue.getCreatedDate());
+            body.put("rating", issue.getRating());
             return ResponseEntity.ok(body);
         } catch (RuntimeException e) {
             return ResponseEntity.notFound().build();
         }
     }
 
-    // ── Portal (staff only, needs X-Portal-Key header) ───────────────
+    // ── Public: customer rates a completed repair ────────────────────
+    @PostMapping("/{trackingId}/feedback")
+    public ResponseEntity<?> feedback(@PathVariable String trackingId, @RequestBody Map<String, Object> body) {
+        int rating;
+        try {
+            rating = Integer.parseInt(String.valueOf(body.get("rating")));
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Choose a rating from 1 to 5"));
+        }
+        if (rating < 1 || rating > 5) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Choose a rating from 1 to 5"));
+        }
+        String comment = body.get("comment") == null ? null : String.valueOf(body.get("comment"));
+        if (comment != null && comment.length() > 500) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Comment is too long (max 500 characters)"));
+        }
+        try {
+            IssueEntity saved = issueService.submitFeedback(trackingId.trim().toUpperCase(), rating, comment);
+            return ResponseEntity.ok(Map.of("ok", true, "rating", saved.getRating()));
+        } catch (IllegalStateException e) {
+            String msg = "already-rated".equals(e.getMessage())
+                    ? "You have already rated this repair. Thank you!"
+                    : "You can rate once the repair is completed.";
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", msg));
+        } catch (RuntimeException e) {
+            return ResponseEntity.notFound().build();
+        }
+    }
+
+    // ── Portal (staff only) ──────────────────────────────────────────
 
     @PostMapping("/portal/login")
     public ResponseEntity<?> portalLogin(@RequestBody Map<String, String> body) {
-        if (!isPortalKey(body.get("password"))) {
+        if (!passwordMatches(body.get("password"))) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Wrong password"));
         }
+        var s = sessions.create();
+        return ResponseEntity.ok(Map.of(
+                "token", s.getKey(),
+                "sessionId", s.getValue().sessionId(),
+                "expiresAt", s.getValue().expiresAt().toString()));
+    }
+
+    @PostMapping("/portal/logout")
+    public ResponseEntity<?> portalLogout(@RequestHeader(value = "Authorization", required = false) String auth) {
+        sessions.revoke(bearer(auth));
         return ResponseEntity.ok(Map.of("ok", true));
     }
 
     @GetMapping
-    public ResponseEntity<?> getAllIssues(@RequestHeader(value = "X-Portal-Key", required = false) String key) {
-        if (!isPortalKey(key)) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Unauthorized"));
-        }
-        List<IssueEntity> all = issueService.getAllIssues();
-        return ResponseEntity.ok(all);
+    public ResponseEntity<?> getAllIssues(@RequestHeader(value = "Authorization", required = false) String auth) {
+        if (!sessions.isValid(bearer(auth))) return unauthorized();
+        return ResponseEntity.ok(issueService.getAllIssues());
     }
 
     @PutMapping("/{id}/status")
     public ResponseEntity<?> updateStatus(@PathVariable Long id,
                                           @RequestBody Map<String, String> body,
-                                          @RequestHeader(value = "X-Portal-Key", required = false) String key) {
-        if (!isPortalKey(key)) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Unauthorized"));
-        }
+                                          @RequestHeader(value = "Authorization", required = false) String auth) {
+        if (!sessions.isValid(bearer(auth))) return unauthorized();
         String status = body.get("status");
         if (status == null || !STATUSES.contains(status)) {
             return ResponseEntity.badRequest().body(Map.of("error", "Invalid status"));
         }
         try {
-            IssueEntity updated = issueService.updateStatus(id, status);
-            return ResponseEntity.ok(updated);
+            return ResponseEntity.ok(issueService.updateStatus(id, status));
+        } catch (RuntimeException e) {
+            return ResponseEntity.notFound().build();
+        }
+    }
+
+    @PutMapping("/{id}/feedback-visibility")
+    public ResponseEntity<?> feedbackVisibility(@PathVariable Long id,
+                                                @RequestBody Map<String, Boolean> body,
+                                                @RequestHeader(value = "Authorization", required = false) String auth) {
+        if (!sessions.isValid(bearer(auth))) return unauthorized();
+        try {
+            return ResponseEntity.ok(issueService.setFeedbackPublished(id, Boolean.TRUE.equals(body.get("published"))));
         } catch (RuntimeException e) {
             return ResponseEntity.notFound().build();
         }
@@ -102,16 +170,32 @@ public class IssueController {
 
     // ── helpers ──────────────────────────────────────────────────────
 
-    private boolean isPortalKey(String key) {
-        if (key == null || portalPassword == null || portalPassword.isEmpty()) return false;
-        return MessageDigest.isEqual(
-                key.getBytes(StandardCharsets.UTF_8),
-                portalPassword.getBytes(StandardCharsets.UTF_8));
+    private static ResponseEntity<Map<String, String>> unauthorized() {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Session expired. Please sign in again."));
     }
+
+    private static String bearer(String auth) {
+        if (auth == null || !auth.startsWith("Bearer ")) return null;
+        return auth.substring(7).trim();
+    }
+
+    private boolean passwordMatches(String key) {
+        if (key == null || portalPassword == null || portalPassword.isEmpty()) return false;
+        return MessageDigest.isEqual(key.getBytes(StandardCharsets.UTF_8), portalPassword.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static String nz(String s) { return s == null ? "" : s; }
 
     private static String firstName(String name) {
         if (name == null || name.isBlank()) return "";
         return name.trim().split("\\s+")[0];
+    }
+
+    // "Rahul Verma" -> "Rahul V."
+    private static String displayName(String name) {
+        if (name == null || name.isBlank()) return "Customer";
+        String[] parts = name.trim().split("\\s+");
+        return parts.length > 1 ? parts[0] + " " + Character.toUpperCase(parts[parts.length - 1].charAt(0)) + "." : parts[0];
     }
 
     private static boolean blank(String s) {

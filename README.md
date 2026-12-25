@@ -8,12 +8,20 @@ Spring Boot 4 / Java 17 / PostgreSQL API for repair requests and tracking, used 
 |---|---|---|---|
 | POST | `/api/issues` | public | Create a repair request → `{ "trackingId": "AZM-XXXXXXXX" }` |
 | GET | `/api/issues/{trackingId}` | public | Track a request (no phone, email or address returned) |
-| POST | `/api/issues/portal/login` | public | Check the portal password → 200 / 401 |
-| GET | `/api/issues` | header `X-Portal-Key` | List all requests (newest first) |
-| PUT | `/api/issues/{id}/status` | header `X-Portal-Key` | `{ "status": "Pending" \| "In Progress" \| "In Journey" \| "Completed" }` |
+| GET | `/api/issues/testimonials` | public | Published customer ratings for the website (first name + initial only) |
+| POST | `/api/issues/{trackingId}/feedback` | public | `{ "rating": 1-5, "comment": "..." }`, once per repair, only when Completed (409 otherwise) |
+| POST | `/api/issues/portal/login` | public | `{ "password" }` → `{ token, sessionId, expiresAt }` (8-hour session) / 401 |
+| POST | `/api/issues/portal/logout` | Bearer token | Revoke the session token |
+| GET | `/api/issues` | Bearer token | List all requests (newest first) |
+| PUT | `/api/issues/{id}/status` | Bearer token | `{ "status": "Pending" \| "In Progress" \| "In Journey" \| "Completed" }` |
+| PUT | `/api/issues/{id}/feedback-visibility` | Bearer token | `{ "published": true \| false }`: show or hide a review on the website |
+
+Portal calls send `Authorization: Bearer <token>`. Sessions live in memory, so a backend restart signs staff out.
 
 Progress follows the status automatically: Pending 0 %, In Progress 40 %, In Journey 75 %, Completed 100 %.
-If WhatsApp is configured, the customer gets a WhatsApp message on creation and on every status change; if mail is configured, they get a confirmation email.
+If WhatsApp is configured, the customer gets a WhatsApp message on creation and on every status change.
+If mail is configured, they get a branded confirmation email and an email on every status change; the Completed email asks for a rating.
+Set `MAIL_PREVIEW_DIR` (development only) to also save each email as an HTML file you can open in a browser.
 
 ## Configuration
 
