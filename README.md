@@ -24,10 +24,19 @@ Secrets never go in `application.properties`.
 
 ```bash
 # PostgreSQL running locally with a database named mobile_repair_db
-export DB_PASSWORD=your-local-postgres-password
-export PORTAL_PASSWORD=choose-a-portal-password
+cp .env.example .env            # fill DB_PASSWORD, PORTAL_PASSWORD, MAIL_USERNAME, MAIL_PASSWORD
 ./mvnw spring-boot:run          # http://localhost:2585
 ```
+
+The app reads `.env` from the folder it is started in (optional). Real environment variables override it.
+
+### Confirmation emails (Gmail)
+
+1. Turn on 2-Step Verification for the Gmail account that will send the emails.
+2. Create an App password: Google Account → Security → App passwords.
+3. Put the Gmail address in `MAIL_USERNAME` and the 16-character app password in `MAIL_PASSWORD`, then restart.
+
+If `MAIL_USERNAME` is empty, requests still work but no email is sent (the log says so).
 
 Tables are created and updated automatically (`ddl-auto=update`).
 
