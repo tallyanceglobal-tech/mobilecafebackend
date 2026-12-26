@@ -11,8 +11,8 @@
 	<groupId>com.trainee</groupId>
 	<artifactId>MobileRepairBackendApplication</artifactId>
 	<version>0.0.1-SNAPSHOT</version>
-	<name>AZMobileNationBackend</name>
-	<description>AZ's Mobile Nation - repair request and tracking API</description>
+	<name>AZMobileCafeBackend</name>
+	<description>AZ's Mobile Cafe - repair request and tracking API</description>
 	<url/>
 	<licenses>
 		<license/>

@@ -1,4 +1,4 @@
-# AZ's Mobile Nation – API (backend)
+# AZ's Mobile Cafe – API (backend)
 
 Spring Boot 4 / Java 17 / PostgreSQL API for repair requests and tracking, used by the `mobilecafefrontend` website and staff portal.
 
