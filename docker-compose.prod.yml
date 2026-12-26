@@ -1,0 +1,23 @@
+# Production: run on the VPS with
+#   docker compose -f docker-compose.prod.yml up -d --build
+# Secrets live only on the server in /opt/tallyance/env/az-mobile-nation.env (never in git).
+name: azmn-backend
+
+services:
+  azmn-backend:
+    build: .
+    image: azmn-backend:latest
+    container_name: azmn-backend
+    env_file:
+      - /opt/tallyance/env/az-mobile-nation.env
+    environment:
+      JAVA_OPTS: "-Xms128m -Xmx384m"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+    networks:
+      - tallyance
+
+networks:
+  tallyance:
+    external: true
