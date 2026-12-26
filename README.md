@@ -16,6 +16,16 @@ Spring Boot 4 / Java 17 / PostgreSQL API for repair requests and tracking, used 
 | PUT | `/api/issues/{id}/status` | Bearer token | `{ "status": "Pending" \| "In Progress" \| "In Journey" \| "Completed" }` |
 | PUT | `/api/issues/{id}/feedback-visibility` | Bearer token | `{ "published": true \| false }`: show or hide a review on the website |
 
+## Endpoints (`/api/contacts`)
+
+| Method | Path | Access | Purpose |
+|---|---|---|---|
+| POST | `/api/contacts` | public | Contact page message `{ name, phone, email?, topic?, message }` → 201 `{ ok, id }`. Max 5 per 10 minutes per IP (429 after that) |
+| GET | `/api/contacts` | Bearer token | List contact messages (newest first) |
+| PUT | `/api/contacts/{id}/status` | Bearer token | `{ "status": "New" \| "Contacted" \| "Closed" }` |
+
+Every contact message is saved in `contact_requests` (with date and time) and emailed to `CONTACT_NOTIFY_EMAIL` (default `tallyanceglobal@gmail.com`). The email's Reply-To is the customer's address when they gave one.
+
 Portal calls send `Authorization: Bearer <token>`. Sessions live in memory, so a backend restart signs staff out.
 
 Progress follows the status automatically: Pending 0 %, In Progress 40 %, In Journey 75 %, Completed 100 %.

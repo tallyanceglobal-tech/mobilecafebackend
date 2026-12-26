@@ -11,13 +11,15 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
 
+import com.mozworld.entity.ContactEntity;
 import com.mozworld.entity.IssueEntity;
 import com.mozworld.service.EmailService;
 
 import jakarta.mail.internet.MimeMessage;
 
 /**
- * Branded HTML emails: booking confirmation and every status change.
+ * Branded HTML emails: booking confirmation, every status change, and a staff
+ * alert for each Contact page message.
  * The logo is embedded (cid:logo) so it shows even before the website is public.
  * If MAIL_USERNAME is empty, emails are skipped.
  */
@@ -48,6 +50,10 @@ public class EmailServiceImpl implements EmailService {
 
     @Value("${app.frontend.url}")
     private String frontendUrl;
+
+    // Inbox that receives a copy of every Contact page message
+    @Value("${app.contact.notify-email:tallyanceglobal@gmail.com}")
+    private String contactNotifyEmail;
 
     // Developer option: also save each email as an HTML file here (leave empty in production)
     @Value("${MAIL_PREVIEW_DIR:}")
@@ -124,6 +130,98 @@ public class EmailServiceImpl implements EmailService {
                 button(done ? "View repair details" : "Track my repair", trackUrl(issue)));
         send(issue, "Repair update: " + status + " · " + issue.getTrackingId() + " · " + brandName,
              headline + " – tracking ID " + issue.getTrackingId() + ".", body);
+    }
+
+    @Override
+    public void sendContactNotification(ContactEntity c) {
+        if (blank(fromEmail)) {
+            System.out.println("ℹ Email not configured — skipping contact notification #" + c.getId());
+            return;
+        }
+        String notifyTo = blank(contactNotifyEmail) ? "tallyanceglobal@gmail.com" : contactNotifyEmail.trim();
+        String base = frontendUrl.replaceAll("/+$", "");
+        String received = c.getCreatedDate() == null ? "—" : c.getCreatedDate().format(DATE_FMT);
+        String phone = c.getPhone() == null ? "" : c.getPhone();
+        String phoneFmt = phone.length() == 10 ? "+91 " + phone.substring(0, 5) + " " + phone.substring(5) : phone;
+
+        String[][] rows = {
+            {"Name", c.getName()},
+            {"Phone", phoneFmt},
+            {"Email", blank(c.getEmail()) ? "—" : c.getEmail()},
+            {"Topic", c.getTopic()},
+            {"Received", received},
+        };
+        StringBuilder table = new StringBuilder();
+        for (int i = 0; i < rows.length; i++) {
+            String line = i > 0 ? "border-top:1px solid #F1EDE3;" : "";
+            table.append("""
+                <tr><td style="padding:9px 14px;font-size:12px;color:#8a8a8a;width:30%%;%s">%s</td>
+                    <td style="padding:9px 14px;font-size:13.5px;color:#111111;font-weight:600;%s">%s</td></tr>
+                """.formatted(line, rows[i][0], line, esc(rows[i][1])));
+        }
+
+        String waText = "Hi " + firstName(c.getName()) + ", this is " + brandName + " replying to your message.";
+        StringBuilder buttons = new StringBuilder();
+        buttons.append(pill("Call", "tel:+91" + phone, INK, "#ffffff"));
+        buttons.append(pill("WhatsApp", "https://wa.me/91" + phone + "?text=" + java.net.URLEncoder.encode(waText, java.nio.charset.StandardCharsets.UTF_8), "#25D366", "#ffffff"));
+        if (!blank(c.getEmail())) {
+            String subject = "Re: your message to " + brandName;
+            buttons.append(pill("Reply by email", "mailto:" + c.getEmail().trim() + "?subject=" + java.net.URLEncoder.encode(subject, java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20"), "#ffffff", INK));
+        }
+        buttons.append(pill("Open portal", base + "/portalmanagement", GOLD, INK));
+
+        String html = """
+            <!DOCTYPE html>
+            <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>New contact request</title></head>
+            <body style="margin:0;padding:0;background:#F3EFE6;font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+              <div style="display:none;max-height:0;overflow:hidden;opacity:0;">%s · %s</div>
+              <table role="presentation" width="100%%" cellpadding="0" cellspacing="0" style="background:#F3EFE6;">
+                <tr><td align="center" style="padding:22px 12px;">
+                  <table role="presentation" width="100%%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 10px 30px rgba(11,11,13,0.08);">
+                    <tr><td style="background:%s;padding:14px 20px;border-bottom:3px solid %s;">
+                      <table role="presentation" width="100%%" cellpadding="0" cellspacing="0"><tr>
+                        <td width="44" style="vertical-align:middle;"><img src="cid:logo" width="40" height="40" alt="" style="display:block;width:40px;height:40px;border-radius:50%%;border:1.5px solid %s;"></td>
+                        <td style="vertical-align:middle;padding-left:12px;">
+                          <p style="margin:0;font-family:Georgia,'Times New Roman',serif;font-size:17px;font-weight:700;color:#ffffff;">%s</p>
+                          <p style="margin:2px 0 0;font-size:10px;letter-spacing:2px;color:%s;">WEBSITE · CONTACT REQUEST</p>
+                        </td>
+                        <td align="right" style="vertical-align:middle;"><span style="display:inline-block;background:%s;color:%s;font-size:10.5px;font-weight:700;letter-spacing:1px;padding:5px 10px;border-radius:999px;">NEW</span></td>
+                      </tr></table>
+                    </td></tr>
+                    <tr><td style="padding:22px 22px 6px;">
+                      <p style="margin:0 0 4px;font-size:12px;color:#8a8a8a;">%s</p>
+                      <h1 style="margin:0 0 14px;font-size:19px;line-height:1.35;color:#111111;font-weight:700;">%s sent a message</h1>
+                      <table role="presentation" width="100%%" cellpadding="0" cellspacing="0" style="margin:0 0 16px;background:#FBF8F0;border-left:3px solid %s;border-radius:8px;">
+                        <tr><td style="padding:13px 15px;font-size:14px;line-height:1.65;color:#2b2b2b;white-space:pre-wrap;">%s</td></tr>
+                      </table>
+                      <table role="presentation" width="100%%" cellpadding="0" cellspacing="0" style="margin:0 0 18px;border:1px solid #EEE9DD;border-radius:10px;border-collapse:separate;">%s</table>
+                      <p style="margin:0 0 18px;text-align:center;">%s</p>
+                    </td></tr>
+                    <tr><td style="background:#FAF7F0;padding:12px 22px;border-top:1px solid #F1EDE3;">
+                      <p style="margin:0;font-size:11.5px;line-height:1.6;color:#8a8a8a;text-align:center;">Sent from the Contact page of <a href="%s" style="color:#8A6A1F;text-decoration:none;">%s</a>. Mark it Contacted in the portal once you reply.</p>
+                    </td></tr>
+                  </table>
+                </td></tr>
+              </table>
+            </body></html>
+            """.formatted(
+                esc(c.getTopic()), esc(c.getName()),
+                INK, GOLD, GOLD, esc(brandName), GOLD, GOLD, INK,
+                esc(received + " · " + c.getTopic()), esc(c.getName()),
+                GOLD, esc(c.getMessage()),
+                table, buttons,
+                esc(base), esc(base.replaceFirst("^https?://", "")));
+
+        String subject = "New contact request · " + c.getName() + " · " + c.getTopic();
+        String replyTo = blank(c.getEmail()) ? null : c.getEmail().trim();
+        deliver(notifyTo, replyTo, subject, html, "contact_" + c.getId() + ".html", "contact #" + c.getId());
+    }
+
+    private static String pill(String label, String href, String bg, String fg) {
+        String border = "#ffffff".equals(bg) ? "border:1px solid #D9D2C0;" : "";
+        return """
+            <a href="%s" style="display:inline-block;margin:4px 3px;padding:9px 16px;background:%s;color:%s;%sfont-size:13px;font-weight:700;text-decoration:none;border-radius:999px;">%s</a>"""
+            .formatted(esc(href), bg, fg, border, esc(label));
     }
 
     // ── building blocks ──────────────────────────────────────────────
@@ -255,27 +353,32 @@ public class EmailServiceImpl implements EmailService {
     }
 
     private void send(IssueEntity issue, String subject, String preheader, String body) {
-        String to = issue.getEmail().trim();
         String html = layout(preheader, body);
-        savePreview(issue, subject, html);
+        String preview = issue.getTrackingId() + "_" + (subject.startsWith("Repair update") ? issue.getStatus().replace(' ', '-') : "Confirmed") + ".html";
+        deliver(issue.getEmail().trim(), null, subject, html, preview, issue.getTrackingId());
+    }
+
+    private void deliver(String to, String replyTo, String subject, String html, String previewName, String logId) {
+        savePreview(previewName, html);
         new Thread(() -> {
             try {
                 MimeMessage message = mailSender.createMimeMessage();
                 MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
                 helper.setFrom(fromEmail, brandName);
                 helper.setTo(to);
+                if (replyTo != null) helper.setReplyTo(replyTo);
                 helper.setSubject(subject);
                 helper.setText(html, true);
                 helper.addInline("logo", new ClassPathResource("mail/logo.png"), "image/png");
                 mailSender.send(message);
                 System.out.println("✅ Email '" + subject + "' sent");
             } catch (Exception e) {
-                System.err.println("❌ Email send failed for " + issue.getTrackingId() + ": " + e.getMessage());
+                System.err.println("❌ Email send failed for " + logId + ": " + e.getMessage());
             }
         }).start();
     }
 
-    private void savePreview(IssueEntity issue, String subject, String html) {
+    private void savePreview(String name, String html) {
         if (blank(previewDir)) return;
         try {
             java.nio.file.Path dir = java.nio.file.Path.of(previewDir);
@@ -284,7 +387,6 @@ public class EmailServiceImpl implements EmailService {
             if (!java.nio.file.Files.exists(logo)) {
                 try (var in = new ClassPathResource("mail/logo.png").getInputStream()) { java.nio.file.Files.copy(in, logo); }
             }
-            String name = issue.getTrackingId() + "_" + (subject.startsWith("Repair update") ? issue.getStatus().replace(' ', '-') : "Confirmed") + ".html";
             java.nio.file.Files.writeString(dir.resolve(name), html.replace("cid:logo", "logo.png"));
         } catch (Exception e) {
             System.err.println("Preview save failed: " + e.getMessage());
