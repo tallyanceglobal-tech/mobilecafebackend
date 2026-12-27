@@ -12,6 +12,7 @@ import com.mozworld.entity.IssueEntity;
 import com.mozworld.repo.IssueRepository;
 import com.mozworld.service.EmailService;
 import com.mozworld.service.IssueService;
+import com.mozworld.service.SheetSyncService;
 import com.mozworld.service.WhatsAppService;
 
 @Service
@@ -29,16 +30,23 @@ public class IssueServiceImpl implements IssueService {
     @Autowired
     private EmailService emailService;
 
+    @Autowired
+    private SheetSyncService sheetSync;
+
     @Value("${app.brand.name}")
     private String brandName;
 
     @Override
     public IssueEntity createIssue(IssueEntity issue) {
         issue.setTrackingId(generateTrackingId());
-        issue.setCreatedDate(LocalDateTime.now());
+        LocalDateTime now = LocalDateTime.now();
+        issue.setCreatedDate(now);
+        issue.setUpdatedDate(now);
+        issue.setCompletedDate(null);
         IssueEntity saved = issueRepository.save(issue);
         whatsAppService.sendIssueNotification(saved);
         emailService.sendConfirmation(saved);
+        sheetSync.upsertAsync(saved);
         return saved;
     }
 
@@ -71,11 +79,17 @@ public class IssueServiceImpl implements IssueService {
         boolean changed = !status.equals(issue.getStatus());
         issue.setStatus(status);
         issue.setProgress(progressForStatus(status));
+        if (changed) {
+            LocalDateTime now = LocalDateTime.now();
+            issue.setUpdatedDate(now);
+            issue.setCompletedDate("Completed".equals(status) ? now : null);
+        }
         IssueEntity saved = issueRepository.save(issue);
 
         if (changed) {
-            whatsAppService.sendStatusUpdate(saved.getPhone(), saved.getTrackingId(), status, messageForStatus(status));
+            whatsAppService.sendStatusUpdate(saved, messageForStatus(status));
             emailService.sendStatusUpdate(saved);
+            sheetSync.upsertAsync(saved);
         }
         return saved;
     }
@@ -89,7 +103,9 @@ public class IssueServiceImpl implements IssueService {
         issue.setFeedback(comment == null || comment.isBlank() ? null : comment.trim());
         issue.setFeedbackDate(LocalDateTime.now());
         issue.setFeedbackPublished(Boolean.TRUE);
-        return issueRepository.save(issue);
+        IssueEntity saved = issueRepository.save(issue);
+        sheetSync.upsertAsync(saved);
+        return saved;
     }
 
     @Override

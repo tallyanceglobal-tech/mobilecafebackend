@@ -28,6 +28,13 @@ public class IssueEntity {
 	private String trackingId;
 	private LocalDateTime createdDate;
 	private String status = "Pending";
+
+	// Last status change, and when the repair was marked Completed
+	@Column(nullable = true)
+	private LocalDateTime updatedDate;
+
+	@Column(nullable = true)
+	private LocalDateTime completedDate;
 	private int progress = 0;
 
 	@Column(nullable = true)
@@ -118,6 +125,11 @@ public class IssueEntity {
 	public void setStatus(String status) {
 		this.status = status;
 	}
+	public LocalDateTime getUpdatedDate() { return updatedDate; }
+	public void setUpdatedDate(LocalDateTime updatedDate) { this.updatedDate = updatedDate; }
+	public LocalDateTime getCompletedDate() { return completedDate; }
+	public void setCompletedDate(LocalDateTime completedDate) { this.completedDate = completedDate; }
+
 	public int getProgress() {
 		return progress;
 	}

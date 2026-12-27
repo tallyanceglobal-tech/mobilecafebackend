@@ -15,6 +15,7 @@ Spring Boot 4 / Java 17 / PostgreSQL API for repair requests and tracking, used 
 | GET | `/api/issues` | Bearer token | List all requests (newest first) |
 | PUT | `/api/issues/{id}/status` | Bearer token | `{ "status": "Pending" \| "In Progress" \| "In Journey" \| "Completed" }` |
 | PUT | `/api/issues/{id}/feedback-visibility` | Bearer token | `{ "published": true \| false }`: show or hide a review on the website |
+| POST | `/api/issues/portal/sheet-sync` | Bearer token | Send every request to the Google Sheet → `{ ok, count }`; 503 if the sheet is not connected |
 
 ## Endpoints (`/api/contacts`)
 
@@ -29,7 +30,8 @@ Every contact message is saved in `contact_requests` (with date and time) and em
 Portal calls send `Authorization: Bearer <token>`. Sessions live in memory, so a backend restart signs staff out.
 
 Progress follows the status automatically: Pending 0 %, In Progress 40 %, In Journey 75 %, Completed 100 %.
-If WhatsApp is configured, the customer gets a WhatsApp message on creation and on every status change.
+If WhatsApp is configured, the customer gets a WhatsApp message on creation and on every status change (see "Automatic WhatsApp").
+If the Google Sheet is connected, every request is copied to it and kept up to date (see [deploy/google-sheet/README.md](deploy/google-sheet/README.md)).
 If mail is configured, they get a branded confirmation email and an email on every status change; the Completed email asks for a rating.
 Set `MAIL_PREVIEW_DIR` (development only) to also save each email as an HTML file you can open in a browser.
 
@@ -57,6 +59,25 @@ The app reads `.env` from the folder it is started in (optional). Real environme
 If `MAIL_USERNAME` is empty, requests still work but no email is sent (the log says so).
 
 Tables are created and updated automatically (`ddl-auto=update`).
+
+### Automatic WhatsApp (optional, Meta WhatsApp Cloud API)
+
+Without this, staff send WhatsApp updates from the portal with one tap: the message is pre-filled and opens on their phone.
+To have the backend send messages from the shop's number automatically:
+
+1. Create a Meta Business account and add a WhatsApp Business number in Meta's WhatsApp Manager (business.facebook.com).
+   The number must be one that is not already used in the WhatsApp app, or is moved to the Cloud API.
+2. Create two message templates, category **Utility**, language **English**:
+   - `repair_confirmation`:
+     `Hi {{1}}, your repair request at AZ's Mobile Cafe is confirmed. Tracking ID: {{2}}. Device: {{3}}. Our technician will call you shortly with an estimate. Track your repair: {{4}}`
+   - `repair_status_update`:
+     `Hi {{1}}, update on your repair {{2}}: {{3}}. {{4}} Track your repair: {{5}}`
+3. Once Meta approves them, set these on the server:
+   `WHATSAPP_PHONE_ID`, `WHATSAPP_TOKEN` (a permanent System User token),
+   `WHATSAPP_TEMPLATE_CONFIRMATION=repair_confirmation`, `WHATSAPP_TEMPLATE_STATUS=repair_status_update`, `WHATSAPP_TEMPLATE_LANG=en`.
+   Then redeploy the backend.
+
+Meta charges a small fee per business-started conversation. Without template names, messages go as plain text, which Meta only delivers to customers who messaged the shop in the last 24 hours.
 
 ## Build
 

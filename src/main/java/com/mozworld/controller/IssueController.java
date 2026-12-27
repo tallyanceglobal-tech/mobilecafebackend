@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.*;
 import com.mozworld.entity.IssueEntity;
 import com.mozworld.service.IssueService;
 import com.mozworld.service.PortalSessionService;
+import com.mozworld.service.SheetSyncService;
 
 @RestController
 @RequestMapping("/api/issues")
@@ -28,6 +29,9 @@ public class IssueController {
 
     @Autowired
     private PortalSessionService sessions;
+
+    @Autowired
+    private SheetSyncService sheetSync;
 
     @Value("${app.portal.password}")
     private String portalPassword;
@@ -46,6 +50,9 @@ public class IssueController {
         issue.setFeedback(null);
         issue.setFeedbackDate(null);
         issue.setFeedbackPublished(null);
+        issue.setUpdatedDate(null);
+        issue.setCompletedDate(null);
+        issue.setWhatsappSent("false");
         IssueEntity saved = issueService.createIssue(issue);
         return ResponseEntity.ok(Map.of("trackingId", saved.getTrackingId()));
     }
@@ -165,6 +172,24 @@ public class IssueController {
             return ResponseEntity.ok(issueService.setFeedbackPublished(id, Boolean.TRUE.equals(body.get("published"))));
         } catch (RuntimeException e) {
             return ResponseEntity.notFound().build();
+        }
+    }
+
+    // Sends every request to the Google Sheet (first-time fill, or to repair a sheet that was edited by hand).
+    @PostMapping("/portal/sheet-sync")
+    public ResponseEntity<?> sheetSync(@RequestHeader(value = "Authorization", required = false) String auth) {
+        if (!sessions.isValid(bearer(auth))) return unauthorized();
+        if (!sheetSync.isConfigured()) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                    .body(Map.of("error", "Google Sheet is not connected yet."));
+        }
+        try {
+            int count = sheetSync.syncAll(issueService.getAllIssues());
+            return ResponseEntity.ok(Map.of("ok", true, "count", count));
+        } catch (Exception e) {
+            System.err.println("⚠ Google Sheet full sync failed: " + e.getMessage());
+            return ResponseEntity.status(HttpStatus.BAD_GATEWAY)
+                    .body(Map.of("error", "Google Sheet did not accept the update. Please try again."));
         }
     }
 
