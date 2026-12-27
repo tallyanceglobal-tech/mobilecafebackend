@@ -32,7 +32,10 @@ const COLUMNS = [
 const PHONE_COL = 4;
 const STATUS_COL = 11;
 
-/** Run once from the editor: builds the sheet and prints the secret for the server. */
+/**
+ * Run from the editor: builds the sheet (headings, filters, status colours) and prints the
+ * secret for the server. Safe to run again: it keeps the existing secret and data.
+ */
 function setup() {
   const sheet = getSheet_();
   const props = PropertiesService.getScriptProperties();
@@ -42,6 +45,8 @@ function setup() {
     props.setProperty('SECRET', secret);
   }
   addStatusColours_(sheet);
+  addFilters_(sheet);
+  sheet.getRange(1, STATUS_COL).setNote('This sheet is a copy. Change the status in the staff portal: it updates this sheet and notifies the customer.');
   Logger.log('Sheet ready: "' + SHEET_NAME + '"');
   Logger.log('GOOGLE_SHEET_SECRET=' + secret);
 }
@@ -104,10 +109,23 @@ function upsert_(rows) {
 
   if (toAppend.length) {
     const start = sheet.getLastRow() + 1;
+    ensureRows_(sheet, start + toAppend.length - 1);
     sheet.getRange(start, PHONE_COL, toAppend.length, 1).setNumberFormat('@');
     sheet.getRange(start, 1, toAppend.length, width).setValues(toAppend);
   }
   return count;
+}
+
+// Grows the sheet before writing past its last row. Rows go in above the bottom row, so the
+// filter and the status colours stretch to cover them.
+function ensureRows_(sheet, lastNeeded) {
+  const max = sheet.getMaxRows();
+  if (lastNeeded >= max) sheet.insertRowsBefore(max, lastNeeded - max + 500);
+}
+
+// Filter arrows on every heading (for example, show only Pending or only Completed).
+function addFilters_(sheet) {
+  if (!sheet.getFilter()) sheet.getRange(1, 1, sheet.getMaxRows(), COLUMNS.length).createFilter();
 }
 
 function getSheet_() {

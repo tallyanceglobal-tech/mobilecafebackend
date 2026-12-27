@@ -5,7 +5,9 @@ Every repair request is copied to a Google Sheet:
 - a new row is added when a customer books,
 - the same row is updated when staff change the status or the customer leaves a review.
 
-The sheet is a copy for the shop's records. The database stays the source of truth, and the portal keeps working even if the sheet is down.
+The sheet is a **one-way copy** for the shop's records: portal → sheet. Editing a cell in the sheet does not change the portal. Change statuses in the portal, which also emails (and WhatsApps) the customer. The database stays the source of truth, and the portal keeps working even if the sheet is down.
+
+Every heading has a **filter arrow**: for example, click the arrow on **Status** to show only Pending or only Completed. Statuses are colour-coded, and the sheet grows by itself past Google's default 1,000 rows.
 
 ## One-time setup (about 10 minutes)
 
@@ -36,7 +38,12 @@ The sheet is a copy for the shop's records. The database stays the source of tru
 ## Notes
 
 - **Don't rename** the `Repair Requests` tab, and don't reorder its columns. You can add your own columns to the right, or extra tabs.
-- **Changing the script later:** use **Deploy → Manage deployments → Edit → Version: New version**. The URL stays the same. A *new deployment* would create a new URL.
+- **Updating the script** (when this file changes):
+  1. Paste the new code over the old one in Apps Script and click **Save**.
+  2. Run `setup` once. It keeps the secret and the data.
+  3. Go to **Deploy → Manage deployments**, click the pencil, set **Version: New version**, then click **Deploy**.
+
+  The URL stays the same. A *new deployment* would create a new URL.
 - **New secret:** delete `SECRET` under **Project Settings → Script properties**, run `setup` again, and update the server env.
 - **If a sync fails** (for example, Google is briefly down), the backend retries 3 times and logs `Google Sheet update failed`. **Sync sheet** repairs any gaps.
 - **Sharing:** share the sheet only with people who should see customer phone numbers.
